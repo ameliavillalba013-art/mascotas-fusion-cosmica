@@ -1,7 +1,8 @@
 'use strict';
-const CACHE = 'fc-offline-v2';
+const CACHE = 'fc-offline-v3-25d';
 const FILES = [
   './index.html', './game-rules.js', './rewarded-bridge.js',
+  './visual-renderer.js', './visual-style.css',
   './vendor/matter.min.js', './manifest.json', './privacidad.html',
   './icon-192.png', './icon-512.png'
 ];
