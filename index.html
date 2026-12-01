@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d0b26" />
   <title>Fusión Cósmica: Mascotas & Cristales</title>
   <link rel="manifest" href="manifest.json" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script src="vendor/matter.min.js"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -569,8 +569,8 @@
     <!-- AdMob Banner Slot -->
     <div id="admobBar" class="admob-bar">
       <div class="ad-left">
-        <span class="ad-tag">ADMOB</span>
-        <span>Banner Publicitario (320x50)</span>
+        <span class="ad-tag">META</span>
+        <span>Uní dos figuras Nv.10 y creá la gigante</span>
       </div>
       <button id="morePowersLink" class="ad-link">+Comodines</button>
     </div>
@@ -583,14 +583,14 @@
         <h2>🎁 Comodines Bonificados</h2>
         <button class="close-modal" data-close="shopModal">✕</button>
       </div>
-      <p class="modal-desc">Mirá un video publicitario corto para recargar tus comodines gratis y seguir subiendo de nivel.</p>
+      <p class="modal-desc">Completá 2 videos publicitarios para recibir el pack. El primer video queda acreditado aunque cierres esta ventana. Podés volver al juego sin mirar anuncios.</p>
 
       <div class="shop-item">
         <div class="shop-info">
           <h3>✨ Pack +2 Comodines</h3>
           <p>+2 Sacudir, +2 Quitar Chica y +2 Evolucionar</p>
         </div>
-        <button id="watchPackAdBtn" class="price-btn price-orange">🎬 Ver Video</button>
+        <button id="watchPackAdBtn" class="price-btn price-orange">🎬 Ver video 1/2</button>
       </div>
 
       <button class="modal-primary-btn" data-close="shopModal">Volver al Juego</button>
@@ -604,7 +604,7 @@
         <h2>📖 Cadena de Evolución</h2>
         <button class="close-modal" data-close="guideModal">✕</button>
       </div>
-      <p class="modal-desc">Uní dos figuras iguales para fusionarlas y descubrir la siguiente evolución cósmica.</p>
+      <p class="modal-desc">Uní dos figuras iguales para evolucionar. La meta es fusionar dos figuras del nivel 10 y crear la gigante final. Vale para los cuatro temas.</p>
       <div id="evoGrid" class="evo-grid"></div>
       <button class="modal-primary-btn" data-close="guideModal">¡Entendido!</button>
     </div>
@@ -625,6 +625,8 @@
     </div>
   </div>
 
+  <script src="game-rules.js"></script>
+  <script src="rewarded-bridge.js"></script>
   <script>
     // Registro PWA Service Worker
     if ('serviceWorker' in navigator) {
@@ -633,38 +635,30 @@
       });
     }
 
-    // Puente preparado para Google AdMob Rewarded Ads
-    const ADMOB_CONFIG = {
-      appId: 'ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX',
-      rewardedReviveId: 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX'
-    };
-
-    function showRewardedVideoAd(onRewardEarned) {
-      // Si en el futuro conectás el plugin nativo de AdMob en Android, se ejecuta aquí:
-      if (window.admob && window.admob.rewarded) {
-        window.admob.rewarded.show().then(() => onRewardEarned()).catch(() => onRewardEarned());
-        return;
+    // The Android provider must report a genuinely earned reward. No simulated ads.
+    async function showRewardedVideoAd(onRewardEarned, placement = 'revive') {
+      const request = gameRules.requestReward(placement);
+      if (!request.ok) return;
+      const pausedAt = Date.now();
+      const ids = ['reviveVideoBtn', 'watchPackAdBtn', 'restartBtn', 'themeSelect'];
+      ids.forEach(id => { document.getElementById(id).disabled = true; });
+      try {
+        const result = await FusionRewarded.showRewarded(window, request);
+        const granted = gameRules.finishReward(request.id, result.earned);
+        if (granted.ok) onRewardEarned(granted);
+        else showToast(result.reason === 'unavailable'
+          ? 'No hay anuncios reales disponibles. Podés iniciar otra partida.'
+          : 'No se completó el video. No se consumió ninguna recuperación.');
+      } catch (_) {
+        gameRules.finishReward(request.id, false);
+        showToast('No se pudo mostrar el anuncio. Intentá más tarde.');
+      } finally {
+        engine.world.bodies.forEach(b => {
+          if (b.gameLevel !== undefined) b.spawnTime += Date.now() - pausedAt;
+        });
+        ids.forEach(id => { document.getElementById(id).disabled = false; });
+        updateUI();
       }
-      // Mientras tanto, simulación visual de 3 segundos para probar el flujo en Android/Web
-      let secs = 3;
-      const btn = document.getElementById('reviveVideoBtn');
-      const packBtn = document.getElementById('watchPackAdBtn');
-      const activeBtn = btn.offsetParent !== null ? btn : packBtn;
-      const origText = activeBtn.textContent;
-      activeBtn.disabled = true;
-      activeBtn.textContent = `⏳ Viendo anuncio (${secs}s)...`;
-
-      const timer = setInterval(() => {
-        secs--;
-        if (secs > 0) {
-          activeBtn.textContent = `⏳ Viendo anuncio (${secs}s)...`;
-        } else {
-          clearInterval(timer);
-          activeBtn.disabled = false;
-          activeBtn.textContent = origText;
-          onRewardEarned();
-        }
-      }, 1000);
     }
 
     const { Engine, World, Bodies, Body, Events } = Matter;
@@ -679,7 +673,8 @@
       { radius: 62, c1: '#7dd3fc', c2: '#1d4ed8', ear: 'cat',   crown: true,  leaf: true,  sides: 9, points: 128 },
       { radius: 73, c1: '#fda4af', c2: '#be123c', ear: 'bunny', crown: true,  leaf: true,  sides: 10, points: 256 },
       { radius: 85, c1: '#a7f3d0', c2: '#047857', ear: 'cat',   crown: true,  leaf: true,  sides: 12, points: 512 },
-      { radius: 98, c1: '#fef08a', c2: '#ca8a04', ear: 'bunny', crown: true,  leaf: true,  sides: 12, points: 1024 }
+      { radius: 98, c1: '#fef08a', c2: '#ca8a04', ear: 'bunny', crown: true,  leaf: true,  sides: 12, points: 1024 },
+      { radius: 116, c1: '#ffffff', c2: '#a855f7', ear: 'round', crown: true, leaf: true, sides: 16, points: 2048 }
     ];
 
     const THEME_NAMES = {
@@ -693,10 +688,18 @@
     let score = 0;
     let bestScore = parseInt(localStorage.getItem('fc_best') || '0', 10);
     let gameStage = 1;
-    let reviveUsedThisRun = false;
+    const savedEconomy = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('fc_economy_v2'));
+        if (!saved || !saved.powers || !['shake', 'small', 'evolve'].every(key => Number.isSafeInteger(saved.powers[key]) && saved.powers[key] >= 0)) return null;
+        return saved;
+      } catch (_) { return null; }
+    })();
+    const gameRules = FusionRules.createRules({ packVideosWatched: savedEconomy?.packVideosWatched });
+
     let soundOn = true;
 
-    let powers = {
+    let powers = savedEconomy?.powers || {
       shake: parseInt(localStorage.getItem('fc_p_shake') ?? '2', 10),
       small: parseInt(localStorage.getItem('fc_p_small') ?? '2', 10),
       evolve: parseInt(localStorage.getItem('fc_p_evolve') ?? '2', 10)
@@ -770,8 +773,8 @@
     }
 
     function randomStartLevel() {
-      const maxSpawn = gameStage >= 4 ? 5 : 4;
-      return Math.floor(Math.random() * maxSpawn);
+      // Same fair draw for every player. Bigger figures must be earned by merging.
+      return Math.floor(Math.random() * 3);
     }
 
     function createOrbBody(x, y, level) {
@@ -1001,6 +1004,9 @@
       localStorage.setItem('fc_p_shake', powers.shake);
       localStorage.setItem('fc_p_small', powers.small);
       localStorage.setItem('fc_p_evolve', powers.evolve);
+      // Commit powers and partial earned-video credit together, in one record.
+      localStorage.setItem('fc_economy_v2', JSON.stringify({ powers, packVideosWatched: gameRules.state.packVideosWatched }));
+      document.getElementById('watchPackAdBtn').textContent = `🎬 Ver video ${gameRules.state.packVideosWatched + 1}/2`;
       drawNextPreview();
     }
 
@@ -1028,7 +1034,8 @@
         ) {
           a.merging = true;
           b.merging = true;
-          const nextLvl = a.gameLevel + 1;
+          const nextLvl = gameRules.merge(a.gameLevel, b.gameLevel);
+          if (nextLvl === null) continue;
           const midX = (a.position.x + b.position.x) / 2;
           const midY = (a.position.y + b.position.y) / 2;
 
@@ -1041,6 +1048,16 @@
           spawnParticles(midX, midY, LEVELS[nextLvl].c1);
           playTone(320 + nextLvl * 55, 'triangle', 0.16, 0.14);
           updateUI();
+          if (gameRules.state.phase === 'won') {
+            isGameOver = true;
+            canDrop = false;
+            document.getElementById('gameOverTitle').textContent = '🏆 ¡Creaste la gigante!';
+            document.getElementById('gameOverDesc').textContent = `¡Ganaste en ${THEME_NAMES[currentTheme]}! Fusionaste las dos figuras del nivel 10. Puntos: ${score}`;
+            document.getElementById('reviveVideoBtn').style.display = 'none';
+            document.getElementById('restartBtn').textContent = 'Jugar otra partida';
+            openModal('gameOverModal');
+            break;
+          }
         }
       }
     });
@@ -1054,7 +1071,7 @@
     }
 
     function dropCurrentPiece() {
-      if (!canDrop || isGameOver) return;
+      if (!canDrop || isGameOver || gameRules.state.pending) return;
       canDrop = false;
       const body = createOrbBody(pointerX, dropY, currentLevel);
       World.add(engine.world, body);
@@ -1079,7 +1096,7 @@
 
     // Power-ups Logic
     document.getElementById('btnShake').addEventListener('click', () => {
-      if (powers.shake <= 0 || isGameOver) return;
+      if (powers.shake <= 0 || isGameOver || gameRules.state.pending) return;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined);
       if (!bodies.length) return;
       powers.shake--;
@@ -1095,7 +1112,7 @@
     });
 
     document.getElementById('btnRemoveSmall').addEventListener('click', () => {
-      if (powers.small <= 0 || isGameOver) return;
+      if (powers.small <= 0 || isGameOver || gameRules.state.pending) return;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined);
       if (!bodies.length) return;
       const minLvl = Math.min(...bodies.map(b => b.gameLevel));
@@ -1111,8 +1128,8 @@
     });
 
     document.getElementById('btnEvolve').addEventListener('click', () => {
-      if (powers.evolve <= 0 || isGameOver) return;
-      const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined && b.gameLevel < LEVELS.length - 1);
+      if (powers.evolve <= 0 || isGameOver || gameRules.state.pending) return;
+      const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined && b.gameLevel < LEVELS.length - 2);
       if (!bodies.length) return;
       bodies.sort((a, b) => b.gameLevel - a.gameLevel);
       const target = bodies[0];
@@ -1164,14 +1181,18 @@
     });
 
     document.getElementById('watchPackAdBtn').addEventListener('click', () => {
-      showRewardedVideoAd(() => {
+      showRewardedVideoAd(result => {
+        if (result.reward === 'pack-progress') {
+          showToast('Video 1/2 acreditado. Falta un video para recibir el pack.');
+          return;
+        }
         powers.shake += 2;
         powers.small += 2;
         powers.evolve += 2;
         updateUI();
         closeModal('shopModal');
         showToast('🎁 ¡+2 Comodines recibidos!');
-      });
+      }, 'pack');
     });
 
     // Revivir viendo video (limpia la mitad superior del tablero)
@@ -1187,7 +1208,7 @@
             b.spawnTime = Date.now();
           }
         });
-        reviveUsedThisRun = true;
+
         isGameOver = false;
         canDrop = true;
         closeModal('gameOverModal');
@@ -1223,8 +1244,9 @@
       World.remove(engine.world, bodies);
       score = 0;
       gameStage = 1;
+      gameRules.restart();
       engine.gravity.y = 1.15;
-      reviveUsedThisRun = false;
+
       isGameOver = false;
       canDrop = true;
       currentLevel = randomStartLevel();
@@ -1239,7 +1261,7 @@
       const dt = Math.min(32, now - lastTime);
       lastTime = now;
 
-      if (!isGameOver) {
+      if (!isGameOver && !gameRules.state.pending) {
         Engine.update(engine, dt);
       }
 
@@ -1285,22 +1307,25 @@
         drawPiece(ctx, b.position.x, b.position.y, b.gameLevel, b.angle);
 
         if (
-          !isGameOver &&
+          !isGameOver && !gameRules.state.pending &&
           nowMs - b.spawnTime > 2200 &&
           b.position.y - LEVELS[b.gameLevel].radius < dangerY &&
           Math.abs(b.velocity.y) < 0.25
         ) {
           isGameOver = true;
+          gameRules.lose();
           const reviveBtn = document.getElementById('reviveVideoBtn');
-          if (!reviveUsedThisRun) {
+          if (gameRules.state.revivesUsed < 2) {
             document.getElementById('gameOverTitle').textContent = '⚠️ ¡Casi Perdés!';
             document.getElementById('gameOverDesc').innerHTML = `Las figuras llegaron al límite en el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
             reviveBtn.style.display = 'flex';
+            reviveBtn.textContent = `🎬 Ver 1 video y recuperar (${2 - gameRules.state.revivesUsed}/2 disponibles)`;
           } else {
             document.getElementById('gameOverTitle').textContent = '🌌 ¡Tablero Lleno!';
             document.getElementById('gameOverDesc').innerHTML = `Llegaste hasta el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
             reviveBtn.style.display = 'none';
           }
+          document.getElementById('restartBtn').textContent = 'Nueva partida desde cero (sin anuncio)';
           openModal('gameOverModal');
           playTone(150, 'sawtooth', 0.35, 0.14);
         }
