@@ -494,6 +494,11 @@
       color: #cbd5e1;
       font-weight: 700;
     }
+    .demo-mode-banner { flex-shrink: 0; padding: 7px 10px; border: 1px solid #fbbf24; border-radius: 10px; color: #fde68a; background: #422f17; font-size: 11px; text-align: center; }
+    .demo-mode-banner[hidden] { display: none; }
+    .demo-mode-link { display: block; margin: 10px 0; padding: 10px; color: #fde68a; text-align: center; }
+    #demoRewardModal { z-index: 2000; }
+    .demo-reward-orb { margin: 20px auto; font-size: 50px; text-align: center; }
   </style>
   <link rel="stylesheet" href="visual-style.css" />
 </head>
@@ -519,6 +524,8 @@
         <button id="soundBtn" class="btn-circle" title="Sonido">🔊</button>
       </div>
     </div>
+
+    <div id="demoModeBanner" class="demo-mode-banner" role="status" hidden>🧪 Simulación: sin anuncios reales · récord y comodines de prueba separados</div>
 
     <!-- Score, Level & Next Piece -->
     <div class="score-panel">
@@ -584,7 +591,8 @@
         <h2>🎁 Comodines Bonificados</h2>
         <button class="close-modal" data-close="shopModal">✕</button>
       </div>
-      <p class="modal-desc">Completá 2 videos publicitarios para recibir el pack. El primer video queda acreditado aunque cierres esta ventana. Podés volver al juego sin mirar anuncios.</p>
+      <p id="shopDescription" class="modal-desc">Completá 2 videos publicitarios para recibir el pack. El primer video queda acreditado aunque cierres esta ventana. Podés volver al juego sin mirar anuncios.</p>
+      <a id="demoModeLink" class="demo-mode-link" href="?prueba=1">🧪 Activar simulación (sin anuncios reales)</a>
 
       <div class="shop-item">
         <div class="shop-info">
@@ -626,6 +634,16 @@
     </div>
   </div>
 
+  <div id="demoRewardModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="demoRewardTitle">
+    <div class="modal-card">
+      <h2 id="demoRewardTitle">🧪 Simulación de video</h2>
+      <p class="modal-desc">Modo de prueba: sin anuncios reales. Esto no reproduce publicidad ni genera ingresos.</p>
+      <div class="demo-reward-orb" aria-hidden="true">✨</div>
+      <p id="demoRewardCountdown" class="modal-desc" role="status"></p>
+      <button id="demoRewardCancel" class="modal-ghost-btn">Cancelar simulación (sin premio)</button>
+    </div>
+  </div>
+
   <script src="visual-renderer.js"></script>
   <script src="game-rules.js"></script>
   <script src="rewarded-bridge.js"></script>
@@ -637,7 +655,35 @@
       });
     }
 
-    // The Android provider must report a genuinely earned reward. No simulated ads.
+    // Explicit opt-in demo, separate from the native advertising provider.
+    function showSimulatedReward() {
+      if (!demoMode) return Promise.resolve({ earned: false, reason: 'disabled' });
+      return new Promise(resolve => {
+        const modal = document.getElementById('demoRewardModal');
+        const countdown = document.getElementById('demoRewardCountdown');
+        const cancel = document.getElementById('demoRewardCancel');
+        let remaining = 3;
+        let settled = false;
+        countdown.textContent = `La simulación termina en ${remaining} segundos`;
+        modal.classList.add('open');
+        function finish(earned) {
+          if (settled) return;
+          settled = true;
+          clearInterval(timer);
+          cancel.onclick = null;
+          modal.classList.remove('open');
+          resolve({ earned, simulated: true, reason: earned ? 'demo-complete' : 'cancelled' });
+        }
+        const timer = setInterval(() => {
+          remaining--;
+          if (remaining === 0) finish(true);
+          else countdown.textContent = `La simulación termina en ${remaining} segundos`;
+        }, 1000);
+        cancel.onclick = () => finish(false);
+      });
+    }
+
+    // Normal mode still requires a genuinely earned native-ad callback.
     async function showRewardedVideoAd(onRewardEarned, placement = 'revive') {
       const request = gameRules.requestReward(placement);
       if (!request.ok) return;
@@ -645,7 +691,9 @@
       const ids = ['reviveVideoBtn', 'watchPackAdBtn', 'restartBtn', 'themeSelect'];
       ids.forEach(id => { document.getElementById(id).disabled = true; });
       try {
-        const result = await FusionRewarded.showRewarded(window, request);
+        const result = demoMode
+          ? await showSimulatedReward()
+          : await FusionRewarded.showRewarded(window, request);
         const granted = gameRules.finishReward(request.id, result.earned);
         if (granted.ok) onRewardEarned(granted);
         else showToast(result.reason === 'unavailable'
@@ -686,13 +734,24 @@
       frutas: 'Frutas Estelares'
     };
 
+    const demoMode = new URLSearchParams(location.search).get('prueba') === '1';
+    const economyKey = demoMode ? 'fc_economy_demo_v1' : 'fc_economy_v2';
+    const bestKey = demoMode ? 'fc_best_demo' : 'fc_best';
+    document.getElementById('demoModeBanner').hidden = !demoMode;
+    const demoModeLink = document.getElementById('demoModeLink');
+    if (demoMode) {
+      demoModeLink.href = '?prueba=0';
+      demoModeLink.textContent = 'Salir de la simulación (inicia otra partida)';
+      document.getElementById('shopDescription').textContent = 'Completá 2 simulaciones para probar el pack. Son pruebas, no anuncios reales. Los comodines y el récord de prueba se guardan separados de los normales.';
+    }
+
     let currentTheme = localStorage.getItem('fc_theme') || 'mascotas';
     let score = 0;
-    let bestScore = parseInt(localStorage.getItem('fc_best') || '0', 10);
+    let bestScore = parseInt(localStorage.getItem(bestKey) || '0', 10);
     let gameStage = 1;
     const savedEconomy = (() => {
       try {
-        const saved = JSON.parse(localStorage.getItem('fc_economy_v2'));
+        const saved = JSON.parse(localStorage.getItem(economyKey));
         if (!saved || !saved.powers || !['shake', 'small', 'evolve'].every(key => Number.isSafeInteger(saved.powers[key]) && saved.powers[key] >= 0)) return null;
         return saved;
       } catch (_) { return null; }
@@ -701,11 +760,11 @@
 
     let soundOn = true;
 
-    let powers = savedEconomy?.powers || {
+    let powers = savedEconomy?.powers || (demoMode ? { shake: 2, small: 2, evolve: 2 } : {
       shake: parseInt(localStorage.getItem('fc_p_shake') ?? '2', 10),
       small: parseInt(localStorage.getItem('fc_p_small') ?? '2', 10),
       evolve: parseInt(localStorage.getItem('fc_p_evolve') ?? '2', 10)
-    };
+    });
 
     const arenaWrapper = document.getElementById('arenaWrapper');
     const canvas = document.getElementById('gameCanvas');
@@ -721,6 +780,7 @@
     let currentLevel = 0;
     let nextLevel = 1;
     let canDrop = true;
+    let dropTimer = null;
     let isGameOver = false;
     let particles = [];
     let stars = [];
@@ -995,7 +1055,7 @@
       document.getElementById('scoreVal').textContent = score;
       if (score > bestScore) {
         bestScore = score;
-        localStorage.setItem('fc_best', bestScore);
+        localStorage.setItem(bestKey, bestScore);
       }
       document.getElementById('bestVal').textContent = bestScore;
       document.getElementById('stageVal').textContent = gameStage;
@@ -1008,12 +1068,16 @@
       document.getElementById('btnRemoveSmall').classList.toggle('disabled', powers.small <= 0);
       document.getElementById('btnEvolve').classList.toggle('disabled', powers.evolve <= 0);
 
-      localStorage.setItem('fc_p_shake', powers.shake);
-      localStorage.setItem('fc_p_small', powers.small);
-      localStorage.setItem('fc_p_evolve', powers.evolve);
+      if (!demoMode) {
+        localStorage.setItem('fc_p_shake', powers.shake);
+        localStorage.setItem('fc_p_small', powers.small);
+        localStorage.setItem('fc_p_evolve', powers.evolve);
+      }
       // Commit powers and partial earned-video credit together, in one record.
-      localStorage.setItem('fc_economy_v2', JSON.stringify({ powers, packVideosWatched: gameRules.state.packVideosWatched }));
-      document.getElementById('watchPackAdBtn').textContent = `🎬 Ver video ${gameRules.state.packVideosWatched + 1}/2`;
+      localStorage.setItem(economyKey, JSON.stringify({ powers, packVideosWatched: gameRules.state.packVideosWatched }));
+      document.getElementById('watchPackAdBtn').textContent = demoMode
+        ? `🧪 Simular video ${gameRules.state.packVideosWatched + 1}/2`
+        : `🎬 Ver video ${gameRules.state.packVideosWatched + 1}/2`;
       drawNextPreview();
     }
 
@@ -1089,7 +1153,8 @@
       pointerX = Math.max(LEVELS[currentLevel].radius + 6, Math.min(W - LEVELS[currentLevel].radius - 6, pointerX));
       drawNextPreview();
 
-      setTimeout(() => {
+      dropTimer = setTimeout(() => {
+        dropTimer = null;
         canDrop = true;
       }, 420);
     }
@@ -1157,11 +1222,16 @@
     const themeSelect = document.getElementById('themeSelect');
     themeSelect.value = currentTheme;
     themeSelect.addEventListener('change', (e) => {
-      currentTheme = e.target.value;
+      const nextTheme = e.target.value;
+      if (nextTheme === currentTheme || !Object.prototype.hasOwnProperty.call(THEME_NAMES, nextTheme) || gameRules.state.pending) {
+        themeSelect.value = currentTheme;
+        return;
+      }
+      currentTheme = nextTheme;
       localStorage.setItem('fc_theme', currentTheme);
-      drawNextPreview();
+      restartGame();
       renderEvoGuide();
-      showToast(`🎨 Tema: ${THEME_NAMES[currentTheme]}`);
+      showToast(`🎨 ${THEME_NAMES[currentTheme]}: nueva partida`);
     });
 
     document.getElementById('soundBtn').addEventListener('click', (e) => {
@@ -1190,7 +1260,7 @@
     document.getElementById('watchPackAdBtn').addEventListener('click', () => {
       showRewardedVideoAd(result => {
         if (result.reward === 'pack-progress') {
-          showToast('Video 1/2 acreditado. Falta un video para recibir el pack.');
+          showToast(demoMode ? '🧪 Simulación 1/2 completada. Falta otra para el pack de prueba.' : 'Video 1/2 acreditado. Falta un video para recibir el pack.');
           return;
         }
         powers.shake += 2;
@@ -1198,7 +1268,7 @@
         powers.evolve += 2;
         updateUI();
         closeModal('shopModal');
-        showToast('🎁 ¡+2 Comodines recibidos!');
+        showToast(demoMode ? '🧪 ¡+2 comodines de prueba! No se vieron anuncios reales.' : '🎁 ¡+2 Comodines recibidos!');
       }, 'pack');
     });
 
@@ -1220,7 +1290,7 @@
         canDrop = true;
         closeModal('gameOverModal');
         playTone(580, 'triangle', 0.25, 0.16);
-        showToast('✨ ¡Reviviste! Parte superior despejada');
+        showToast(demoMode ? '🧪 Recuperación simulada. Parte superior despejada.' : '✨ ¡Reviviste! Parte superior despejada');
       });
     });
 
@@ -1246,13 +1316,20 @@
       });
     }
 
-    document.getElementById('restartBtn').addEventListener('click', () => {
+    function restartGame() {
+      if (gameRules.state.pending) return false;
+      clearTimeout(dropTimer);
+      dropTimer = null;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined);
       World.remove(engine.world, bodies);
       score = 0;
       gameStage = 1;
       gameRules.restart();
       engine.gravity.y = 1.15;
+      particles = [];
+      pointerX = W / 2;
+      clearTimeout(document.getElementById('toastBanner')._t);
+      document.getElementById('toastBanner').classList.remove('show');
 
       isGameOver = false;
       canDrop = true;
@@ -1260,7 +1337,9 @@
       nextLevel = randomStartLevel();
       closeModal('gameOverModal');
       updateUI();
-    });
+      return true;
+    }
+    document.getElementById('restartBtn').addEventListener('click', restartGame);
 
     // Main Render & Physics Loop
     let lastTime = performance.now();
@@ -1326,7 +1405,9 @@
             document.getElementById('gameOverTitle').textContent = '⚠️ ¡Casi Perdés!';
             document.getElementById('gameOverDesc').innerHTML = `Las figuras llegaron al límite en el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
             reviveBtn.style.display = 'flex';
-            reviveBtn.textContent = `🎬 Ver 1 video y recuperar (${2 - gameRules.state.revivesUsed}/2 disponibles)`;
+            reviveBtn.textContent = demoMode
+              ? `🧪 Simular recuperación (${2 - gameRules.state.revivesUsed}/2 disponibles)`
+              : `🎬 Ver 1 video y recuperar (${2 - gameRules.state.revivesUsed}/2 disponibles)`;
           } else {
             document.getElementById('gameOverTitle').textContent = '🌌 ¡Tablero Lleno!';
             document.getElementById('gameOverDesc').innerHTML = `Llegaste hasta el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
