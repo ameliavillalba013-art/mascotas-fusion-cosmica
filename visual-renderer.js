@@ -110,20 +110,74 @@
     const path=(tag,points,colors,back=false)=>out.push({type:'path',tag,points,colors,back});
     if(theme==='mascotas') {
       const cream=['#fff7de','#f6dfc3','#bc927f'], ink=['#344963','#0b1428','#050b18'];
-      const ear=def.ear||'round';
+      // Species anatomy is baked once, never generated in the frame loop.
+      const animal=['gato','conejo','perro','zorro','mapache','panda','oso','tigre','leon','dragon','dragon-cosmico'].includes(def.animal)?def.animal:null;
+      const fur=['#fff2e0',def.c1,def.c2], pink=['#ffe7d8','#eaa1b5','#a96088'];
+      const dark=['#615b70','#252735','#141a28'], honey=['#f8d5a3','#bd8452','#704c3b'];
+      const dragon=animal==='dragon'||animal==='dragon-cosmico';
+      // Natural markings sit above pastel vinyl, below the raised face optics.
+      if(animal==='leon') for(let i=0;i<14;i++) {
+        const a=i*Math.PI*2/14;
+        oval('mane',Math.cos(a)*.70,Math.sin(a)*.69+.035,.20,.23,honey,a-Math.PI/2);
+      }
+      if(animal==='panda') oval('panda-face',0,.06,.70,.66,cream);
+      if(animal==='perro') oval('dog-patch',-.30,-.025,.28,.35,honey,-.25);
+      for(const s of [-1,1]) {
+        if(animal==='conejo') {
+          oval('rabbit-ear',s*.29,-.63,.115,.34,fur,s*.08,true);
+          oval('rabbit-ear',s*.29,-.66,.052,.245,pink,s*.08,true);
+        } else if(animal==='perro') {
+          oval('floppy-ear',s*.72,-.20,.18,.38,honey,-s*.16);
+          oval('floppy-ear',s*.74,-.18,.075,.25,pink,-s*.16);
+        } else if(animal==='zorro') {
+          path('fox-ear',[[s*.26,-.55],[s*.55,-.83],[s*.77,-.30]],honey,true);
+          path('fox-ear',[[s*.39,-.55],[s*.55,-.73],[s*.67,-.39]],dark,true);
+          path('fox-ruff',[[s*.18,.20],[s*.66,.12],[s*.81,.30],[s*.68,.35],[s*.69,.50],[s*.52,.46],[s*.39,.66],[s*.12,.52]],cream);
+        } else if(['mapache','panda','oso','tigre','leon'].includes(animal)) {
+          const tag={mapache:'raccoon',panda:'panda',oso:'bear',tigre:'tiger',leon:'lion'}[animal];
+          const r=animal==='oso'?.22:.19;
+          oval(tag+'-ear',s*.52,-.59,r,r,animal==='panda'?dark:animal==='leon'?honey:fur,0,true);
+          oval(tag+'-ear',s*.52,-.59,r*.55,r*.55,animal==='panda'?honey:pink,0,true);
+        }
+        if(animal==='mapache') path('raccoon-mask',[[s*.07,-.10],[s*.27,-.25],[s*.61,-.19],[s*.76,.05],[s*.52,.23],[s*.18,.21]],dark);
+        if(animal==='panda') oval('panda-mask',s*.32,.015,.235,.30,dark,s*.30);
+        if(animal==='tigre') {
+          for(let i=0;i<3;i++) {
+            const y=-.22+i*.22;
+            path('stripe',[[s*(.72-i*.025),y-.055],[s*(.43+i*.025),y+.035],[s*(.76-i*.025),y+.055]],dark);
+          }
+          oval('tiger-ruff',s*.47,.48,.21,.15,cream,s*.2);
+        }
+        if(dragon) {
+          path('horn',[[s*.30,-.56],[s*.41,-.91],[s*.54,-.82],[s*.55,-.48]],['#fff7d2','#e6c18a','#9d7957']);
+          // Folded fan wings remain fully inside the original collision envelope.
+          path('wing',[[s*.58,-.28],[s*.89,-.36],[s*.94,-.04],[s*.82,.02],[s*.93,.17],[s*.77,.14],[s*.84,.35],[s*.58,.28]],['#cffbf0',def.c2,'#3c486c']);
+          path('wing-rib',[[s*.62,-.20],[s*.87,-.28],[s*.65,-.13],[s*.83,.16]],['#e9ffe8','#88bfb9','#45657d']);
+        }
+      }
+      if(animal==='tigre') path('stripe',[[-.075,-.63],[.075,-.63],[0,-.30]],dark);
+      if(dragon) for(let i=0;i<3;i++) {
+        const y=-.62+i*.16;
+        path('scale',[[0,y-.07],[.095,y],[0,y+.08],[-.095,y]],['#e6ffec','#7bc5bf','#3c6e86']);
+      }
+      if(animal==='gato') for(const s of [-1,1]) {
+        path('cat-ear',[[s*.23,-.54],[s*.59,-.79],[s*.76,-.30]],['#fff1ec',def.c1,def.c2],true);
+        path('cat-ear',[[s*.37,-.54],[s*.58,-.69],[s*.67,-.39]],['#ffe3da','#db8d9f','#a95881'],true);
+      }
+      const ear=animal?'species':def.ear||'round';
       for(const sign of [-1,1]) {
         const x=sign*.51;
         if(ear==='cat') {
           path('ear',[[sign*.24,-.55],[sign*.74,-.90],[sign*.80,-.26]],['#fff1ec',def.c1,def.c2],true);
           path('ear',[[sign*.40,-.56],[sign*.69,-.76],[sign*.70,-.40]],['#ffe3da','#db8d9f','#a95881'],true);
-        } else {
+        } else if(!animal) {
           oval('ear',x,-.55,ear==='bunny'?.18:.25,ear==='bunny'?.36:.25,['#fff2ed',def.c1,def.c2],sign*.23,true);
           oval('ear',x,-.63,ear==='bunny'?.085:.14,ear==='bunny'?.25:.14,['#ffe7d8','#f4a8bd','#bb6a99'],sign*.23,true);
         }
         oval('cheek',sign*.59,.34,.19,.105,['#ffeadb','#f0a6ad','rgba(216,112,143,.2)']);
       }
       // Small raised forehead patches identify the collection even at matching colors.
-      for(let i=0;i<1+level%4;i++) oval('mark',(i-(level%4)/2)*.11,-.36-Math.abs(i-(level%4)/2)*.025,.035,.07,['#fff5dd',def.c1,def.c2],-.25);
+      if(!animal) for(let i=0;i<1+level%4;i++) oval('mark',(i-(level%4)/2)*.11,-.36-Math.abs(i-(level%4)/2)*.025,.035,.07,['#fff5dd',def.c1,def.c2],-.25);
       const eyeX=.30+(level%3)*.015, eyeY=.02+(level%2)*.035;
       for(const sign of [-1,1]) {
         oval('eye',sign*eyeX,eyeY+.018,.19,.218,['#664b65','#433347','#17213a']);
@@ -133,14 +187,33 @@
         oval('eye',sign*eyeX+.053,eyeY+.031,.023,.025,['#ffffff','#c8ffff','#7accdd']);
         oval('brow',sign*eyeX,-.235,.12,.032,[def.c2,'#5d4963','#36415b'],sign*(level%2?.16:-.13));
       }
-      oval('muzzle',0,.40,.34,.22,['#9c7a86','#86667c','#503e5e']);
-      oval('muzzle',-.125,.347,.205,.175,cream,-.15);
-      oval('muzzle',.125,.347,.205,.175,cream,.15);
+      if(animal==='perro'||animal==='oso'||dragon) {
+        const tag=dragon?'dragon-muzzle':animal==='perro'?'dog-muzzle':'bear-muzzle';
+        oval(tag,0,dragon?.38:.40,dragon?.40:.33,dragon?.23:.245,dragon?fur:cream);
+        for(const s of [-1,1]) oval(dragon?'nostril':'muzzle-dot',s*(dragon?.20:.12),dragon?.30:.38,dragon?.035:.016,dragon?.042:.016,ink);
+      } else {
+        oval('muzzle',0,.40,.34,.22,['#9c7a86','#86667c','#503e5e']);
+        oval('muzzle',-.125,.347,.205,.175,cream,-.15);
+        oval('muzzle',.125,.347,.205,.175,cream,.15);
+      }
       oval('nose',0,.259,.088,.061,['#7e5e77','#3b304a','#1a2037']);
       oval('nose',-.022,.241,.026,.014,['#ffddd7','#cfa4ba','#987286']);
       path('mouth',[[-.055,.405],[0,.435],[.06,.401],[0,.47]],['#6f4c62','#51374e','#332d47']);
       if(level%3===2) oval('tongue',.025,.48,.05,.048,['#ffddcd','#f592a6','#d6638d']);
-      if(def.crown) {
+      if(animal==='gato') for(const s of [-1,1]) for(let i=0;i<3;i++) {
+        const y=.29+i*.075;
+        path('whisker',[[s*.43,y],[s*.73,y+(i-1)*.065],[s*.44,y+.014]],['#fff7de','#b9969c','#705b75']);
+      }
+      if(animal==='conejo') for(const s of [-1,1]) path('tooth',[[s*.01,.445],[s*.085,.445],[s*.075,.565],[s*.012,.565]],['#ffffff','#fff7de','#c6b6ab']);
+      if(animal==='dragon-cosmico') {
+        const star=Array.from({length:10},(_,i)=>{
+          const a=i*Math.PI/5-Math.PI/2,r=i%2?.063:.14;
+          return [Math.cos(a)*r,Math.sin(a)*r-.48];
+        });
+        path('cosmic-star',star,['#fffde5','#ffe59f','#c69365']);
+        for(const s of [-1,1]) for(let i=0;i<3;i++) oval('stardust',s*(.47+i*.09),.53-i*.10,.018,.018,['#ffffff','#d5fff4','#80bbd7']);
+      }
+      if(def.crown&&!animal) {
         path('crown',[[-.25,-.65],[-.29,-.89],[-.13,-.80],[0,-1.00],[.13,-.80],[.29,-.89],[.25,-.65]],['#fff8cf','#efc76c','#976a36']);
         oval('jewel',0,-.76,.044,.059,['#d8ffed','#55d7cf','#168a9d']);
       }
@@ -216,7 +289,10 @@
     const plan=accessories(level,theme,def);
     ctx.save(); ctx.beginPath(); ctx.arc(0,0,1.025,0,Math.PI*2); ctx.clip();
     for(const p of plan) if(p.back) paintAccessory(ctx,p,width);
-    ctx.drawImage(body,-1.25,-1.25,2.5,2.5);
+    // Lower the rabbit's head visually so its long ears are actually visible.
+    // Physics stays circular with the unchanged shared collision definition.
+    const rabbit = theme === 'mascotas' && def.animal === 'conejo';
+    ctx.drawImage(body,-1.25,rabbit ? -.875 : -1.25,2.5,rabbit ? 1.95 : 2.5);
     for(const p of plan) if(!p.back) paintAccessory(ctx,p,width);
     ctx.restore();
     return sprite;
@@ -227,7 +303,7 @@
     if(![x,y,angle].every(Number.isFinite)) throw new TypeError('invalid position or angle');
     if(!ctx||typeof ctx.drawImage!=='function') throw new TypeError('Canvas2D context required');
     const dpr=root&&Number.isFinite(root.devicePixelRatio)?clamp(root.devicePixelRatio,1,2):1;
-    const key=JSON.stringify([level,theme,def.radius,def.c1,def.c2,def.ear,!!def.crown,!!def.leaf,def.sides,def.points,dpr]);
+    const key=JSON.stringify([level,theme,def.radius,def.c1,def.c2,def.animal,def.ear,!!def.crown,!!def.leaf,def.sides,def.points,dpr]);
     let sprite=cache.get(key);
     if(sprite) { hits++; cache.delete(key); cache.set(key,sprite); }
     else {

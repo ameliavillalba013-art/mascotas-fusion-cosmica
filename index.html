@@ -494,6 +494,11 @@
       color: #cbd5e1;
       font-weight: 700;
     }
+    .evo-grid--animals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .evo-grid--animals .evo-cell { min-width: 0; padding: 8px 4px; }
+    .evo-grid--animals .evo-cell span { font-size: 12px; text-align: center; line-height: 1.2; }
+    .evo-grid--animals .evo-cell small { font-size: 10px; color: #b8cfcf; }
+    .evo-grid--animals canvas { width: 56px; height: 56px; }
     .demo-mode-banner { flex-shrink: 0; padding: 7px 10px; border: 1px solid #fbbf24; border-radius: 10px; color: #fde68a; background: #422f17; font-size: 11px; text-align: center; }
     .demo-mode-banner[hidden] { display: none; }
     .demo-mode-link { display: block; margin: 10px 0; padding: 10px; color: #fde68a; text-align: center; }
@@ -613,7 +618,7 @@
         <h2>📖 Cadena de Evolución</h2>
         <button class="close-modal" data-close="guideModal">✕</button>
       </div>
-      <p class="modal-desc">Uní dos figuras iguales para evolucionar. La meta es fusionar dos figuras del nivel 10 y crear la gigante final. Vale para los cuatro temas.</p>
+      <p id="evoDescription" class="modal-desc">Uní dos figuras iguales para evolucionar. La meta es fusionar dos figuras del nivel 10 y crear la gigante final. Vale para los cuatro temas.</p>
       <div id="evoGrid" class="evo-grid"></div>
       <button class="modal-primary-btn" data-close="guideModal">¡Entendido!</button>
     </div>
@@ -714,17 +719,17 @@
     const { Engine, World, Bodies, Body, Events } = Matter;
 
     const LEVELS = [
-      { radius: 15, c1: '#f9a8d4', c2: '#db2777', ear: 'round', crown: false, leaf: false, sides: 5, points: 2 },
-      { radius: 21, c1: '#bae6fd', c2: '#0284c7', ear: 'cat',   crown: false, leaf: false, sides: 6, points: 4 },
-      { radius: 28, c1: '#fde047', c2: '#d97706', ear: 'cat',   crown: false, leaf: false, sides: 6, points: 8 },
-      { radius: 35, c1: '#fdba74', c2: '#ea580c', ear: 'cat',   crown: false, leaf: true,  sides: 7, points: 16 },
-      { radius: 43, c1: '#6ee7b7', c2: '#059669', ear: 'round', crown: false, leaf: true,  sides: 8, points: 32 },
-      { radius: 52, c1: '#d8b4fe', c2: '#7e22ce', ear: 'bunny', crown: false, leaf: true,  sides: 8, points: 64 },
-      { radius: 62, c1: '#7dd3fc', c2: '#1d4ed8', ear: 'cat',   crown: true,  leaf: true,  sides: 9, points: 128 },
-      { radius: 73, c1: '#fda4af', c2: '#be123c', ear: 'bunny', crown: true,  leaf: true,  sides: 10, points: 256 },
-      { radius: 85, c1: '#a7f3d0', c2: '#047857', ear: 'cat',   crown: true,  leaf: true,  sides: 12, points: 512 },
-      { radius: 98, c1: '#fef08a', c2: '#ca8a04', ear: 'bunny', crown: true,  leaf: true,  sides: 12, points: 1024 },
-      { radius: 116, c1: '#ffffff', c2: '#a855f7', ear: 'round', crown: true, leaf: true, sides: 16, points: 2048 }
+      { radius: 15, c1: '#f9a8d4', c2: '#db2777', ear: 'round', crown: false, leaf: false, sides: 5, points: 2, animal: 'gato', animalName: 'Gato' },
+      { radius: 21, c1: '#bae6fd', c2: '#0284c7', ear: 'cat',   crown: false, leaf: false, sides: 6, points: 4, animal: 'conejo', animalName: 'Conejo' },
+      { radius: 28, c1: '#fde047', c2: '#d97706', ear: 'cat',   crown: false, leaf: false, sides: 6, points: 8, animal: 'perro', animalName: 'Perro' },
+      { radius: 35, c1: '#fdba74', c2: '#ea580c', ear: 'cat',   crown: false, leaf: true,  sides: 7, points: 16, animal: 'zorro', animalName: 'Zorro' },
+      { radius: 43, c1: '#6ee7b7', c2: '#059669', ear: 'round', crown: false, leaf: true,  sides: 8, points: 32, animal: 'mapache', animalName: 'Mapache' },
+      { radius: 52, c1: '#d8b4fe', c2: '#7e22ce', ear: 'bunny', crown: false, leaf: true,  sides: 8, points: 64, animal: 'panda', animalName: 'Panda' },
+      { radius: 62, c1: '#7dd3fc', c2: '#1d4ed8', ear: 'cat',   crown: true,  leaf: true,  sides: 9, points: 128, animal: 'oso', animalName: 'Oso' },
+      { radius: 73, c1: '#fda4af', c2: '#be123c', ear: 'bunny', crown: true,  leaf: true,  sides: 10, points: 256, animal: 'tigre', animalName: 'Tigre' },
+      { radius: 85, c1: '#a7f3d0', c2: '#047857', ear: 'cat',   crown: true,  leaf: true,  sides: 12, points: 512, animal: 'leon', animalName: 'León' },
+      { radius: 98, c1: '#fef08a', c2: '#ca8a04', ear: 'bunny', crown: true,  leaf: true,  sides: 12, points: 1024, animal: 'dragon', animalName: 'Dragón' },
+      { radius: 116, c1: '#ffffff', c2: '#a855f7', ear: 'round', crown: true, leaf: true, sides: 16, points: 2048, animal: 'dragon-cosmico', animalName: 'Dragón cósmico' }
     ];
 
     const THEME_NAMES = {
@@ -1031,7 +1036,14 @@
       c.restore();
     }
 
+    function levelName(index, theme = currentTheme) {
+      return theme === 'mascotas' ? LEVELS[index].animalName : 'Nivel ' + (index + 1);
+    }
+
     function drawNextPreview() {
+      nextCanvas.setAttribute('role', 'img');
+      nextCanvas.setAttribute('aria-label', 'Sigue: ' + levelName(nextLevel));
+      nextCanvas.title = 'Sigue: ' + levelName(nextLevel);
       nextCtx.clearRect(0, 0, 56, 56);
       const scale = Math.min(1, 20 / LEVELS[nextLevel].radius);
       nextCtx.save();
@@ -1297,21 +1309,42 @@
     function renderEvoGuide() {
       const grid = document.getElementById('evoGrid');
       grid.innerHTML = '';
+      const animals = currentTheme === 'mascotas';
+      grid.classList.toggle('evo-grid--animals', animals);
+      document.getElementById('evoDescription').textContent = animals
+        ? 'Dos del mismo animal crean el siguiente: 2 gatos → conejo; 2 conejos → perro. Seguí la cadena hasta unir 2 dragones y crear el dragón cósmico gigante del nivel 11.'
+        : 'Uní dos figuras iguales para evolucionar. La meta es fusionar dos figuras del nivel 10 y crear la gigante final.';
       LEVELS.forEach((lvl, idx) => {
         const cell = document.createElement('div');
         cell.className = 'evo-cell';
+        cell.dataset.level = idx;
+        cell.title = idx < LEVELS.length - 1
+          ? '2 × ' + levelName(idx) + ' → ' + levelName(idx + 1)
+          : levelName(idx) + ': fusión máxima';
         const c = document.createElement('canvas');
-        c.width = 44;
-        c.height = 44;
+        c.width = animals ? 112 : 44;
+        c.height = animals ? 112 : 44;
+        c.setAttribute('role', 'img');
+        c.setAttribute('aria-label', levelName(idx));
         const cctx = c.getContext('2d');
-        const scale = Math.min(1, 17 / lvl.radius);
-        cctx.translate(22, 22);
-        cctx.scale(scale, scale);
-        drawPiece(cctx, 0, 0, idx, 0);
+        if (animals && window.FusionVisuals) {
+          // Inspection-resolution clone only; the shared collision radii never change.
+          FusionVisuals.drawPiece(cctx, 56, 56, idx, 0, currentTheme, { ...lvl, radius: 46 });
+        } else {
+          const scale = Math.min(1, 17 / lvl.radius);
+          cctx.translate(c.width / 2, c.height / 2);
+          cctx.scale(scale, scale);
+          drawPiece(cctx, 0, 0, idx, 0);
+        }
         const lbl = document.createElement('span');
-        lbl.textContent = `Nv.${idx + 1}`;
+        lbl.textContent = animals ? levelName(idx) : `Nv.${idx + 1}`;
         cell.appendChild(c);
         cell.appendChild(lbl);
+        if (animals) {
+          const rank = document.createElement('small');
+          rank.textContent = idx === LEVELS.length - 1 ? 'Nv.11 · Meta final' : `Nv.${idx + 1} → Nv.${idx + 2}`;
+          cell.appendChild(rank);
+        }
         grid.appendChild(cell);
       });
     }

@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'fc-offline-v5-demo-reset';
+const CACHE = 'fc-offline-v6-animal-chain';
 const FILES = [
   './index.html', './game-rules.js', './rewarded-bridge.js',
   './visual-renderer.js', './visual-style.css',
