@@ -502,6 +502,14 @@
     .demo-mode-banner { flex-shrink: 0; padding: 7px 10px; border: 1px solid #fbbf24; border-radius: 10px; color: #fde68a; background: #422f17; font-size: 11px; text-align: center; }
     .demo-mode-banner[hidden] { display: none; }
     .demo-mode-link { display: block; margin: 10px 0; padding: 10px; color: #fde68a; text-align: center; }
+    .demo-mode-link { min-height: 44px; }
+    #trialEntryModal { z-index: 1000; }
+    #trialEntryTitle { font-size: 19px; margin-bottom: 12px; }
+    #startTrialBtn { text-decoration: none; }
+    .price-btn { min-height: 44px; white-space: normal; }
+    .shop-item { flex-wrap: wrap; }
+    .shop-info { min-width: 0; flex: 1 1 140px; }
+    .toast-banner { max-width: calc(100% - 16px); white-space: normal; text-align: center; }
     #demoRewardModal { z-index: 2000; }
     .demo-reward-orb { margin: 20px auto; font-size: 50px; text-align: center; }
   </style>
@@ -596,15 +604,15 @@
         <h2>🎁 Comodines Bonificados</h2>
         <button class="close-modal" data-close="shopModal">✕</button>
       </div>
-      <p id="shopDescription" class="modal-desc">Completá 2 videos publicitarios para recibir el pack. El primer video queda acreditado aunque cierres esta ventana. Podés volver al juego sin mirar anuncios.</p>
-      <a id="demoModeLink" class="demo-mode-link" href="?prueba=1">🧪 Activar simulación (sin anuncios reales)</a>
+      <p id="shopDescription" class="modal-desc">Sin anuncios reales disponibles. Podés empezar una NUEVA partida de prueba; no recupera la partida normal. Tu récord y tus comodines reales se conservan separados.</p>
+      <a id="demoModeLink" class="demo-mode-link" href="?prueba=1">🧪 Elegir NUEVA partida de prueba (sin anuncios reales)</a>
 
       <div class="shop-item">
         <div class="shop-info">
           <h3>✨ Pack +2 Comodines</h3>
           <p>+2 Sacudir, +2 Quitar Chica y +2 Evolucionar</p>
         </div>
-        <button id="watchPackAdBtn" class="price-btn price-orange">🎬 Ver video 1/2</button>
+        <button id="watchPackAdBtn" class="price-btn price-orange">🧪 Elegir prueba nueva</button>
       </div>
 
       <button class="modal-primary-btn" data-close="shopModal">Volver al Juego</button>
@@ -634,15 +642,24 @@
         Las figuras llegaron al límite en el <strong style="color:#38bdf8;">Nivel 1</strong>.<br>
         <strong id="finalScoreText" style="color:#fff; font-size:16px;">Puntos: 0</strong>
       </p>
-      <button id="reviveVideoBtn" class="revive-btn">🎬 Ver Video para Revivir</button>
+      <button id="reviveVideoBtn" class="revive-btn">🧪 Elegir NUEVA partida de prueba</button>
       <button id="restartBtn" class="modal-ghost-btn">Reiniciar Partida desde 0</button>
+    </div>
+  </div>
+
+  <div id="trialEntryModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="trialEntryTitle" aria-describedby="trialEntryDesc">
+    <div class="modal-card">
+      <h2 id="trialEntryTitle">🧪 ¿Querés probar las recompensas?</h2>
+      <p id="trialEntryDesc" class="modal-desc">No hay anuncios reales disponibles. La prueba es una Simulación: no se reproduce ningún video ni genera ingresos. Empieza una NUEVA partida de prueba; no recupera tu partida normal actual. Tu récord y tus comodines reales se conservan por separado.</p>
+      <a id="startTrialBtn" class="modal-primary-btn demo-mode-link" href="?prueba=1">Empezar NUEVA partida de prueba</a>
+      <button id="continueNormalBtn" class="modal-ghost-btn">Seguir normal sin anuncios</button>
     </div>
   </div>
 
   <div id="demoRewardModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="demoRewardTitle">
     <div class="modal-card">
-      <h2 id="demoRewardTitle">🧪 Simulación de video</h2>
-      <p class="modal-desc">Modo de prueba: sin anuncios reales. Esto no reproduce publicidad ni genera ingresos.</p>
+      <h2 id="demoRewardTitle">🧪 Simulación de recompensa</h2>
+      <p class="modal-desc">Modo de prueba: sin anuncios reales. No se reproduce ningún video ni publicidad, y no genera ingresos. Es una cuenta regresiva de 3 segundos, cancelable sin premio.</p>
       <div class="demo-reward-orb" aria-hidden="true">✨</div>
       <p id="demoRewardCountdown" class="modal-desc" role="status"></p>
       <button id="demoRewardCancel" class="modal-ghost-btn">Cancelar simulación (sin premio)</button>
@@ -690,6 +707,13 @@
 
     // Normal mode still requires a genuinely earned native-ad callback.
     async function showRewardedVideoAd(onRewardEarned, placement = 'revive') {
+      if (gameRules.state.pending) return;
+      refreshRewardControls();
+      if (!demoMode && !hasNativeRewards()) {
+        showToast('No hay anuncios reales disponibles. La prueba inicia una NUEVA partida.');
+        openTrialChoice();
+        return;
+      }
       const request = gameRules.requestReward(placement);
       if (!request.ok) return;
       const pausedAt = Date.now();
@@ -701,9 +725,13 @@
           : await FusionRewarded.showRewarded(window, request);
         const granted = gameRules.finishReward(request.id, result.earned);
         if (granted.ok) onRewardEarned(granted);
-        else showToast(result.reason === 'unavailable'
-          ? 'No hay anuncios reales disponibles. Podés iniciar otra partida.'
-          : 'No se completó el video. No se consumió ninguna recuperación.');
+        else {
+          showToast(result.reason === 'unavailable'
+            ? 'No hay anuncios reales disponibles. La prueba inicia una NUEVA partida.'
+            : demoMode ? 'Simulación cancelada. No se consumió ninguna recuperación.'
+              : 'No se completó el video. No se consumió ninguna recuperación.');
+          if (result.reason === 'unavailable') openTrialChoice();
+        }
       } catch (_) {
         gameRules.finishReward(request.id, false);
         showToast('No se pudo mostrar el anuncio. Intentá más tarde.');
@@ -1087,9 +1115,7 @@
       }
       // Commit powers and partial earned-video credit together, in one record.
       localStorage.setItem(economyKey, JSON.stringify({ powers, packVideosWatched: gameRules.state.packVideosWatched }));
-      document.getElementById('watchPackAdBtn').textContent = demoMode
-        ? `🧪 Simular video ${gameRules.state.packVideosWatched + 1}/2`
-        : `🎬 Ver video ${gameRules.state.packVideosWatched + 1}/2`;
+      refreshRewardControls();
       drawNextPreview();
     }
 
@@ -1154,7 +1180,7 @@
     }
 
     function dropCurrentPiece() {
-      if (!canDrop || isGameOver || gameRules.state.pending) return;
+      if (!canDrop || isGameOver || gameRules.state.pending || trialChoiceOpen()) return;
       canDrop = false;
       const body = createOrbBody(pointerX, dropY, currentLevel);
       World.add(engine.world, body);
@@ -1180,7 +1206,7 @@
 
     // Power-ups Logic
     document.getElementById('btnShake').addEventListener('click', () => {
-      if (powers.shake <= 0 || isGameOver || gameRules.state.pending) return;
+      if (powers.shake <= 0 || isGameOver || gameRules.state.pending || trialChoiceOpen()) return;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined);
       if (!bodies.length) return;
       powers.shake--;
@@ -1196,7 +1222,7 @@
     });
 
     document.getElementById('btnRemoveSmall').addEventListener('click', () => {
-      if (powers.small <= 0 || isGameOver || gameRules.state.pending) return;
+      if (powers.small <= 0 || isGameOver || gameRules.state.pending || trialChoiceOpen()) return;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined);
       if (!bodies.length) return;
       const minLvl = Math.min(...bodies.map(b => b.gameLevel));
@@ -1212,7 +1238,7 @@
     });
 
     document.getElementById('btnEvolve').addEventListener('click', () => {
-      if (powers.evolve <= 0 || isGameOver || gameRules.state.pending) return;
+      if (powers.evolve <= 0 || isGameOver || gameRules.state.pending || trialChoiceOpen()) return;
       const bodies = engine.world.bodies.filter(b => b.gameLevel !== undefined && b.gameLevel < LEVELS.length - 2);
       if (!bodies.length) return;
       bodies.sort((a, b) => b.gameLevel - a.gameLevel);
@@ -1247,8 +1273,49 @@
     });
 
     document.getElementById('soundBtn').addEventListener('click', (e) => {
+      if (gameRules.state.pending) return;
       soundOn = !soundOn;
       e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
+    });
+
+    function hasNativeRewards() {
+      return !!window.FusionNativeAds && typeof window.FusionNativeAds.showRewarded === 'function';
+    }
+    function trialChoiceOpen() {
+      return document.getElementById('trialEntryModal').classList.contains('open');
+    }
+    // Presentation only: opening/dismissing never restarts, persists, or touches run timers.
+    function openTrialChoice() {
+      if (demoMode || gameRules.state.pending) return;
+      openModal('trialEntryModal');
+      document.getElementById('continueNormalBtn').focus();
+    }
+    function refreshRewardControls() {
+      const native = hasNativeRewards();
+      const step = gameRules.state.packVideosWatched + 1;
+      document.getElementById('watchPackAdBtn').textContent = demoMode
+        ? `🧪 Probar recompensa ${step}/2`
+        : native ? `🎬 Ver video ${step}/2` : '🧪 Elegir prueba nueva';
+      document.getElementById('reviveVideoBtn').textContent = demoMode
+        ? `🧪 Probar recuperación (${2 - gameRules.state.revivesUsed}/2 disponibles)`
+        : native ? `🎬 Ver 1 video y recuperar (${2 - gameRules.state.revivesUsed}/2 disponibles)`
+          : '🧪 Elegir NUEVA partida de prueba';
+      document.getElementById('shopDescription').textContent = demoMode
+        ? 'Completá 2 simulaciones para probar el pack. No se reproduce ningún video: son pruebas, sin anuncios reales. Los comodines y el récord de prueba se guardan separados de los normales.'
+        : native ? 'Completá 2 videos publicitarios para recibir el pack. El primer video queda acreditado aunque cierres esta ventana. Podés volver al juego sin mirar anuncios.'
+          : 'No hay anuncios reales disponibles. La prueba inicia una NUEVA partida, no recupera tu partida normal actual. Tu récord y tus comodines reales se conservan por separado.';
+    }
+    document.getElementById('continueNormalBtn').addEventListener('click', () => {
+      if (gameRules.state.pending) return;
+      closeModal('trialEntryModal');
+    });
+    document.getElementById('startTrialBtn').addEventListener('click', e => {
+      if (gameRules.state.pending || demoMode) e.preventDefault();
+    });
+    demoModeLink.addEventListener('click', e => {
+      // Normal mode always confirms that this starts another game; demo exit stays explicit.
+      if (gameRules.state.pending || !demoMode) e.preventDefault();
+      if (!demoMode && !gameRules.state.pending) openTrialChoice();
     });
 
     function openModal(id) {
@@ -1259,12 +1326,24 @@
     }
 
     document.querySelectorAll('[data-close]').forEach(btn => {
-      btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+      btn.addEventListener('click', () => {
+        if (gameRules.state.pending) return;
+        closeModal(btn.getAttribute('data-close'));
+      });
     });
 
-    document.getElementById('openShopBtn').addEventListener('click', () => openModal('shopModal'));
-    document.getElementById('morePowersLink').addEventListener('click', () => openModal('shopModal'));
+    document.getElementById('openShopBtn').addEventListener('click', () => {
+      if (gameRules.state.pending) return;
+      refreshRewardControls();
+      openModal('shopModal');
+    });
+    document.getElementById('morePowersLink').addEventListener('click', () => {
+      if (gameRules.state.pending) return;
+      refreshRewardControls();
+      openModal('shopModal');
+    });
     document.getElementById('openGuideBtn').addEventListener('click', () => {
+      if (gameRules.state.pending) return;
       renderEvoGuide();
       openModal('guideModal');
     });
@@ -1438,9 +1517,7 @@
             document.getElementById('gameOverTitle').textContent = '⚠️ ¡Casi Perdés!';
             document.getElementById('gameOverDesc').innerHTML = `Las figuras llegaron al límite en el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
             reviveBtn.style.display = 'flex';
-            reviveBtn.textContent = demoMode
-              ? `🧪 Simular recuperación (${2 - gameRules.state.revivesUsed}/2 disponibles)`
-              : `🎬 Ver 1 video y recuperar (${2 - gameRules.state.revivesUsed}/2 disponibles)`;
+            refreshRewardControls();
           } else {
             document.getElementById('gameOverTitle').textContent = '🌌 ¡Tablero Lleno!';
             document.getElementById('gameOverDesc').innerHTML = `Llegaste hasta el <strong style="color:#38bdf8;">Nivel ${gameStage}</strong>.<br><strong style="color:#fff; font-size:16px;">Puntos: ${score}</strong>`;
@@ -1478,6 +1555,9 @@
     currentLevel = randomStartLevel();
     nextLevel = randomStartLevel();
     updateUI();
+    if (!demoMode && new URLSearchParams(location.search).get('prueba') !== '0' && !hasNativeRewards()) {
+      openTrialChoice();
+    }
     requestAnimationFrame(loop);
   </script>
 </body>
